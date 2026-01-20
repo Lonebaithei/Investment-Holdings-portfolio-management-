@@ -1,0 +1,343 @@
+import React, { useState } from 'react';
+import { Trash2, Plus, TrendingUp, PieChart, BarChart3 } from 'lucide-react';
+
+export default function PortfolioTracker() {
+  const [holdings, setHoldings] = useState([]);
+  const [formData, setFormData] = useState({
+    ticker: '',
+    assetClass: 'stock',
+    quantity: '',
+    purchasePrice: '',
+    purchaseDate: '',
+    currentPrice: ''
+  });
+
+  const assetClasses = {
+    stock: { label: 'Stock', color: 'bg-blue-100 text-blue-800' },
+    crypto: { label: 'Cryptocurrency', color: 'bg-orange-100 text-orange-800' },
+    etf: { label: 'ETF', color: 'bg-green-100 text-green-800' },
+    bond: { label: 'Bond', color: 'bg-purple-100 text-purple-800' },
+    mutualfund: { label: 'Mutual Fund', color: 'bg-pink-100 text-pink-800' },
+    forex: { label: 'Forex', color: 'bg-indigo-100 text-indigo-800' }
+  };
+
+  const handleAddHolding = () => {
+    if (!formData.ticker || !formData.quantity || !formData.purchasePrice || !formData.currentPrice) {
+      alert('Please fill in all required fields');
+      return;
+    }
+
+    const newHolding = {
+      id: Date.now(),
+      ...formData,
+      quantity: parseFloat(formData.quantity),
+      purchasePrice: parseFloat(formData.purchasePrice),
+      currentPrice: parseFloat(formData.currentPrice)
+    };
+
+    setHoldings([...holdings, newHolding]);
+    setFormData({
+      ticker: '',
+      assetClass: 'stock',
+      quantity: '',
+      purchasePrice: '',
+      purchaseDate: '',
+      currentPrice: ''
+    });
+  };
+
+  const handleDeleteHolding = (id) => {
+    setHoldings(holdings.filter(h => h.id !== id));
+  };
+
+  const handleUpdatePrice = (id, newPrice) => {
+    setHoldings(holdings.map(h =>
+      h.id === id ? { ...h, currentPrice: parseFloat(newPrice) || h.currentPrice } : h
+    ));
+  };
+
+  // Calculate metrics for each holding
+  const holdingsWithMetrics = holdings.map(holding => {
+    const costBasis = holding.quantity * holding.purchasePrice;
+    const currentValue = holding.quantity * holding.currentPrice;
+    const absoluteGainLoss = currentValue - costBasis;
+    const percentReturn = costBasis > 0 ? (absoluteGainLoss / costBasis) * 100 : 0;
+    
+    return {
+      ...holding,
+      costBasis,
+      currentValue,
+      absoluteGainLoss,
+      percentReturn
+    };
+  });
+
+  // Portfolio-level calculations
+  const totalCostBasis = holdingsWithMetrics.reduce((sum, h) => sum + h.costBasis, 0);
+  const totalCurrentValue = holdingsWithMetrics.reduce((sum, h) => sum + h.currentValue, 0);
+  const totalAbsoluteGainLoss = totalCurrentValue - totalCostBasis;
+  const portfolioReturn = totalCostBasis > 0 ? (totalAbsoluteGainLoss / totalCostBasis) * 100 : 0;
+
+  // Asset allocation
+  const assetAllocation = {};
+  holdingsWithMetrics.forEach(h => {
+    assetAllocation[h.assetClass] = (assetAllocation[h.assetClass] || 0) + h.currentValue;
+  });
+
+  // Performance metrics by asset class
+  const performanceByAsset = {};
+  holdingsWithMetrics.forEach(h => {
+    if (!performanceByAsset[h.assetClass]) {
+      performanceByAsset[h.assetClass] = {
+        totalValue: 0,
+        totalGainLoss: 0,
+        count: 0
+      };
+    }
+    performanceByAsset[h.assetClass].totalValue += h.currentValue;
+    performanceByAsset[h.assetClass].totalGainLoss += h.absoluteGainLoss;
+    performanceByAsset[h.assetClass].count += 1;
+  });
+
+  // Calculate Sharpe-like metric (return per unit of volatility proxy)
+  const holdingReturns = holdingsWithMetrics.map(h => h.percentReturn);
+  const avgReturn = holdingReturns.length > 0 ? holdingReturns.reduce((a, b) => a + b, 0) / holdingReturns.length : 0;
+  const variance = holdingReturns.length > 1 
+    ? holdingReturns.reduce((sum, r) => sum + Math.pow(r - avgReturn, 2), 0) / (holdingReturns.length - 1)
+    : 0;
+  const stdDev = Math.sqrt(variance);
+  const riskAdjustedReturn = stdDev > 0 ? portfolioReturn / stdDev : 0;
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 p-6">
+      <div className="max-w-7xl mx-auto">
+        {/* Header */}
+        <div className="mb-8">
+          <h1 className="text-4xl font-bold text-white mb-2">Portfolio Tracker</h1>
+          <p className="text-slate-400">Professional investment portfolio management</p>
+        </div>
+
+        {/* Portfolio Summary Cards */}
+        {totalCurrentValue > 0 && (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+            <div className="bg-slate-700 rounded-lg p-6 border border-slate-600">
+              <p className="text-slate-400 text-sm mb-2">Total Portfolio Value</p>
+              <p className="text-3xl font-bold text-white">${totalCurrentValue.toFixed(2)}</p>
+              <p className="text-slate-500 text-xs mt-2">Cost Basis: ${totalCostBasis.toFixed(2)}</p>
+            </div>
+            
+            <div className={`rounded-lg p-6 border ${totalAbsoluteGainLoss >= 0 ? 'bg-green-900 border-green-600' : 'bg-red-900 border-red-600'}`}>
+              <p className="text-slate-300 text-sm mb-2">Absolute Gain/Loss</p>
+              <p className={`text-3xl font-bold ${totalAbsoluteGainLoss >= 0 ? 'text-green-200' : 'text-red-200'}`}>
+                ${totalAbsoluteGainLoss.toFixed(2)}
+              </p>
+              <p className={`text-xs mt-2 ${totalAbsoluteGainLoss >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+                {portfolioReturn.toFixed(2)}%
+              </p>
+            </div>
+
+            <div className="bg-slate-700 rounded-lg p-6 border border-slate-600">
+              <p className="text-slate-400 text-sm mb-2">Risk-Adjusted Return</p>
+              <p className="text-3xl font-bold text-white">{riskAdjustedReturn.toFixed(3)}</p>
+              <p className="text-slate-500 text-xs mt-2">Return/Volatility Ratio</p>
+            </div>
+
+            <div className="bg-slate-700 rounded-lg p-6 border border-slate-600">
+              <p className="text-slate-400 text-sm mb-2">Portfolio Volatility</p>
+              <p className="text-3xl font-bold text-white">{stdDev.toFixed(2)}%</p>
+              <p className="text-slate-500 text-xs mt-2">Std Dev of Returns</p>
+            </div>
+          </div>
+        )}
+
+        {/* Asset Allocation */}
+        {totalCurrentValue > 0 && (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+            <div className="bg-slate-700 rounded-lg p-6 border border-slate-600">
+              <div className="flex items-center mb-4">
+                <PieChart className="w-5 h-5 text-blue-400 mr-2" />
+                <h2 className="text-lg font-semibold text-white">Asset Allocation</h2>
+              </div>
+              <div className="space-y-3">
+                {Object.entries(assetAllocation).map(([assetClass, value]) => {
+                  const pct = (value / totalCurrentValue) * 100;
+                  return (
+                    <div key={assetClass}>
+                      <div className="flex justify-between text-sm mb-1">
+                        <span className="text-slate-300 capitalize">{assetClasses[assetClass].label}</span>
+                        <span className="text-white font-semibold">{pct.toFixed(1)}%</span>
+                      </div>
+                      <div className="w-full bg-slate-600 rounded-full h-2">
+                        <div
+                          className="bg-blue-500 h-2 rounded-full"
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="bg-slate-700 rounded-lg p-6 border border-slate-600">
+              <div className="flex items-center mb-4">
+                <BarChart3 className="w-5 h-5 text-green-400 mr-2" />
+                <h2 className="text-lg font-semibold text-white">Performance by Asset Class</h2>
+              </div>
+              <div className="space-y-3">
+                {Object.entries(performanceByAsset).map(([assetClass, metrics]) => {
+                  const assetReturn = (metrics.totalGainLoss / (metrics.totalValue - metrics.totalGainLoss)) * 100;
+                  return (
+                    <div key={assetClass} className="text-sm">
+                      <div className="flex justify-between mb-1">
+                        <span className="text-slate-300 capitalize">{assetClasses[assetClass].label}</span>
+                        <span className={assetReturn >= 0 ? 'text-green-400' : 'text-red-400'}>
+                          {assetReturn.toFixed(2)}% ({metrics.count} holdings)
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Add Holding Form */}
+        <div className="bg-slate-700 rounded-lg p-6 border border-slate-600 mb-8">
+          <h2 className="text-lg font-semibold text-white mb-4">Add New Holding</h2>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            <input
+              type="text"
+              placeholder="Ticker (e.g., AAPL)"
+              value={formData.ticker}
+              onChange={(e) => setFormData({...formData, ticker: e.target.value.toUpperCase()})}
+              className="bg-slate-600 border border-slate-500 rounded px-3 py-2 text-white placeholder-slate-400"
+            />
+            
+            <select
+              value={formData.assetClass}
+              onChange={(e) => setFormData({...formData, assetClass: e.target.value})}
+              className="bg-slate-600 border border-slate-500 rounded px-3 py-2 text-white"
+            >
+              {Object.entries(assetClasses).map(([key, {label}]) => (
+                <option key={key} value={key}>{label}</option>
+              ))}
+            </select>
+
+            <input
+              type="number"
+              step="0.00001"
+              placeholder="Quantity"
+              value={formData.quantity}
+              onChange={(e) => setFormData({...formData, quantity: e.target.value})}
+              className="bg-slate-600 border border-slate-500 rounded px-3 py-2 text-white placeholder-slate-400"
+            />
+
+            <input
+              type="number"
+              step="0.01"
+              placeholder="Purchase Price"
+              value={formData.purchasePrice}
+              onChange={(e) => setFormData({...formData, purchasePrice: e.target.value})}
+              className="bg-slate-600 border border-slate-500 rounded px-3 py-2 text-white placeholder-slate-400"
+            />
+
+            <input
+              type="date"
+              value={formData.purchaseDate}
+              onChange={(e) => setFormData({...formData, purchaseDate: e.target.value})}
+              className="bg-slate-600 border border-slate-500 rounded px-3 py-2 text-white"
+            />
+
+            <input
+              type="number"
+              step="0.01"
+              placeholder="Current Price"
+              value={formData.currentPrice}
+              onChange={(e) => setFormData({...formData, currentPrice: e.target.value})}
+              className="bg-slate-600 border border-slate-500 rounded px-3 py-2 text-white placeholder-slate-400"
+            />
+
+            <button
+              onClick={handleAddHolding}
+              className="lg:col-span-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2 rounded flex items-center justify-center gap-2"
+            >
+              <Plus className="w-4 h-4" /> Add Holding
+            </button>
+          </div>
+        </div>
+
+        {/* Holdings Table */}
+        {holdings.length > 0 && (
+          <div className="bg-slate-700 rounded-lg border border-slate-600 overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-slate-600">
+                  <tr>
+                    <th className="px-4 py-3 text-left text-white">Ticker</th>
+                    <th className="px-4 py-3 text-left text-white">Type</th>
+                    <th className="px-4 py-3 text-right text-white">Qty</th>
+                    <th className="px-4 py-3 text-right text-white">Buy Price</th>
+                    <th className="px-4 py-3 text-right text-white">Current Price</th>
+                    <th className="px-4 py-3 text-right text-white">Cost Basis</th>
+                    <th className="px-4 py-3 text-right text-white">Current Value</th>
+                    <th className="px-4 py-3 text-right text-white">Gain/Loss</th>
+                    <th className="px-4 py-3 text-right text-white">Return %</th>
+                    <th className="px-4 py-3 text-center text-white">Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {holdingsWithMetrics.map((holding) => (
+                    <tr key={holding.id} className="border-t border-slate-600 hover:bg-slate-600 transition">
+                      <td className="px-4 py-3 text-white font-semibold">{holding.ticker}</td>
+                      <td className="px-4 py-3">
+                        <span className={`px-2 py-1 rounded text-xs font-semibold ${assetClasses[holding.assetClass].color}`}>
+                          {assetClasses[holding.assetClass].label}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-right text-slate-200">{holding.quantity.toFixed(5)}</td>
+                      <td className="px-4 py-3 text-right text-slate-200">${holding.purchasePrice.toFixed(2)}</td>
+                      <td className="px-4 py-3 text-right">
+                        <input
+                          type="number"
+                          step="0.01"
+                          value={holding.currentPrice}
+                          onChange={(e) => handleUpdatePrice(holding.id, e.target.value)}
+                          className="bg-slate-600 border border-slate-500 rounded px-2 py-1 text-white w-24 text-right"
+                        />
+                      </td>
+                      <td className="px-4 py-3 text-right text-slate-200">${holding.costBasis.toFixed(2)}</td>
+                      <td className="px-4 py-3 text-right text-white font-semibold">${holding.currentValue.toFixed(2)}</td>
+                      <td className={`px-4 py-3 text-right font-semibold ${holding.absoluteGainLoss >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+                        ${holding.absoluteGainLoss.toFixed(2)}
+                      </td>
+                      <td className={`px-4 py-3 text-right font-semibold ${holding.percentReturn >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+                        {holding.percentReturn.toFixed(2)}%
+                      </td>
+                      <td className="px-4 py-3 text-center">
+                        <button
+                          onClick={() => handleDeleteHolding(holding.id)}
+                          className="text-red-400 hover:text-red-300 transition"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {holdings.length === 0 && (
+          <div className="text-center py-12 text-slate-400">
+            <TrendingUp className="w-12 h-12 mx-auto mb-4 opacity-50" />
+            <p>No holdings yet. Add your first investment to get started!</p>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
