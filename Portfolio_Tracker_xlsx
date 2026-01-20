@@ -1,0 +1,254 @@
+import openpyxl
+from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
+from openpyxl.utils import get_column_letter
+import yfinance as yf
+from datetime import datetime
+
+# Create a new workbook
+wb = openpyxl.Workbook()
+ws = wb.active
+ws.title = "Portfolio"
+
+# Define styles
+header_fill = PatternFill(start_color="1F4E78", end_color="1F4E78", fill_type="solid")
+header_font = Font(bold=True, color="FFFFFF", size=12)
+subheader_fill = PatternFill(start_color="D9E1F2", end_color="D9E1F2", fill_type="solid")
+subheader_font = Font(bold=True, color="000000", size=11)
+gain_fill = PatternFill(start_color="C6EFCE", end_color="C6EFCE", fill_type="solid")
+loss_fill = PatternFill(start_color="FFC7CE", end_color="FFC7CE", fill_type="solid")
+neutral_fill = PatternFill(start_color="FFF2CC", end_color="FFF2CC", fill_type="solid")
+border = Border(
+    left=Side(style='thin'),
+    right=Side(style='thin'),
+    top=Side(style='thin'),
+    bottom=Side(style='thin')
+)
+currency_format = '$#,##0.00'
+percent_format = '0.00%'
+
+# Set column widths
+column_widths = [12, 15, 10, 12, 14, 14, 14, 14, 14, 12, 12]
+for i, width in enumerate(column_widths, 1):
+    ws.column_dimensions[get_column_letter(i)].width = width
+
+# Title
+ws['A1'] = "PORTFOLIO TRACKER"
+ws['A1'].font = Font(bold=True, size=16, color="1F4E78")
+ws.merge_cells('A1:K1')
+ws['A1'].alignment = Alignment(horizontal='center', vertical='center')
+ws.row_dimensions[1].height = 25
+
+# Subtitle with date
+ws['A2'] = f"Last Updated: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}"
+ws['A2'].font = Font(italic=True, size=10, color="666666")
+ws.merge_cells('A2:K2')
+ws['A2'].alignment = Alignment(horizontal='center')
+
+# Headers
+headers = ['Ticker', 'Asset Class', 'Quantity', 'Purchase Price', 'Purchase Date', 
+           'Current Price', 'Cost Basis', 'Current Value', 'Gain/Loss', 'Return %', 'Last Updated']
+for col, header in enumerate(headers, 1):
+    cell = ws.cell(row=4, column=col)
+    cell.value = header
+    cell.fill = header_fill
+    cell.font = header_font
+    cell.alignment = Alignment(horizontal='center', vertical='center')
+    cell.border = border
+
+ws.row_dimensions[4].height = 20
+
+# Example data with real tickers
+example_data = [
+    ['AAPL', 'Stock', 10, 150.00, '2024-01-15', None, None, None, None, None, None],
+    ['BTC-USD', 'Crypto', 0.5, 45000.00, '2024-02-01', None, None, None, None, None, None],
+    ['VOO', 'ETF', 5, 420.00, '2024-01-01', None, None, None, None, None, None],
+    ['TSLA', 'Stock', 3, 250.00, '2024-03-10', None, None, None, None, None, None],
+    ['BND', 'Bond ETF', 20, 80.00, '2024-02-15', None, None, None, None, None, None],
+]
+
+# Add example data
+for row_idx, row_data in enumerate(example_data, 5):
+    for col_idx, value in enumerate(row_data, 1):
+        cell = ws.cell(row=row_idx, column=col_idx)
+        cell.value = value
+        cell.border = border
+        cell.alignment = Alignment(horizontal='center' if col_idx in [2, 5, 11] else 'right')
+        
+        # Format numbers
+        if col_idx in [3]:  # Quantity
+            cell.number_format = '0.00000'
+        elif col_idx in [4, 6]:  # Prices
+            cell.number_format = currency_format
+        elif col_idx in [7, 8, 9]:  # Cost Basis, Current Value, Gain/Loss
+            cell.number_format = currency_format
+        elif col_idx == 10:  # Return %
+            cell.number_format = percent_format
+
+# Add formulas for current prices and calculations
+for row in range(5, 5 + len(example_data)):
+    ticker_cell = ws[f'A{row}'].value
+    
+    # Cost Basis formula (Quantity * Purchase Price)
+    ws[f'G{row}'] = f'=C{row}*D{row}'
+    ws[f'G{row}'].number_format = currency_format
+    ws[f'G{row}'].border = border
+    
+    # Current Price - This would ideally pull from Yahoo Finance
+    # For now, it's a placeholder that you can update manually or via VBA
+    ws[f'F{row}'].border = border
+    ws[f'F{row}'].number_format = currency_format
+    ws[f'F{row}'].fill = neutral_fill
+    
+    # Current Value formula (Quantity * Current Price)
+    ws[f'H{row}'] = f'=C{row}*F{row}'
+    ws[f'H{row}'].number_format = currency_format
+    ws[f'H{row}'].border = border
+    
+    # Gain/Loss formula (Current Value - Cost Basis)
+    ws[f'I{row}'] = f'=H{row}-G{row}'
+    ws[f'I{row}'].number_format = currency_format
+    ws[f'I{row}'].border = border
+    
+    # Return % formula ((Gain/Loss) / Cost Basis)
+    ws[f'J{row}'] = f'=IF(G{row}=0,0,I{row}/G{row})'
+    ws[f'J{row}'].number_format = percent_format
+    ws[f'J{row}'].border = border
+
+# Add summary section
+summary_row = 5 + len(example_data) + 2
+ws[f'A{summary_row}'] = "PORTFOLIO SUMMARY"
+ws[f'A{summary_row}'].font = subheader_font
+ws[f'A{summary_row}'].fill = subheader_fill
+ws.merge_cells(f'A{summary_row}:K{summary_row}')
+
+# Summary calculations
+summary_data = [
+    ('Total Cost Basis', f'=SUM(G5:G{4+len(example_data)})'),
+    ('Total Current Value', f'=SUM(H5:H{4+len(example_data)})'),
+    ('Total Gain/Loss', f'=SUM(I5:I{4+len(example_data)})'),
+    ('Total Return %', f'=IF(B{summary_row+1}=0,0,B{summary_row+3}/B{summary_row+1})'),
+]
+
+for idx, (label, formula) in enumerate(summary_data, 1):
+    row = summary_row + idx
+    ws[f'A{row}'] = label
+    ws[f'A{row}'].font = Font(bold=True, color="1F4E78")
+    ws[f'A{row}'].border = border
+    
+    ws[f'B{row}'] = formula
+    ws[f'B{row}'].number_format = currency_format if 'Return' not in label else percent_format
+    ws[f'B{row}'].fill = neutral_fill
+    ws[f'B{row}'].font = Font(bold=True)
+    ws[f'B{row}'].border = border
+
+# Add instructions sheet
+ws_instructions = wb.create_sheet("Instructions")
+ws_instructions.column_dimensions['A'].width = 100
+
+instructions = [
+    ("PORTFOLIO TRACKER - USER GUIDE", Font(bold=True, size=14, color="1F4E78")),
+    ("", None),
+    ("HOW TO USE THIS TRACKER:", Font(bold=True, size=12)),
+    ("", None),
+    ("1. ADD YOUR HOLDINGS:", Font(bold=True)),
+    ("   - Enter Ticker symbol (e.g., AAPL, BTC-USD, VOO)", None),
+    ("   - Select Asset Class (Stock, Crypto, ETF, Bond, Mutual Fund, Forex)", None),
+    ("   - Enter Quantity of shares/units", None),
+    ("   - Enter Purchase Price per unit", None),
+    ("   - Enter Purchase Date (YYYY-MM-DD format)", None),
+    ("", None),
+    
+    ("2. UPDATE CURRENT PRICES:", Font(bold=True)),
+    ("   - The 'Current Price' column is highlighted in yellow", None),
+    ("   - Manually update prices OR use the automated methods below:", None),
+    ("   - Option A: Copy prices from Yahoo Finance (finance.yahoo.com)", None),
+    ("   - Option B: Use Python script (see 'Data Sources' section)", None),
+    ("   - Option C: Use Excel's web scraping features (if enabled)", None),
+    ("", None),
+    
+    ("3. FORMULAS AUTOMATICALLY CALCULATE:", Font(bold=True)),
+    ("   - Cost Basis = Quantity × Purchase Price", None),
+    ("   - Current Value = Quantity × Current Price", None),
+    ("   - Gain/Loss = Current Value - Cost Basis", None),
+    ("   - Return % = (Gain/Loss) ÷ Cost Basis", None),
+    ("", None),
+    
+    ("DATA SOURCES:", Font(bold=True, size=12)),
+    ("", None),
+    ("YAHOO FINANCE:", Font(bold=True, color="1F4E78")),
+    ("   - Website: finance.yahoo.com", None),
+    ("   - Search for your ticker and copy the current price", None),
+    ("   - Works for: Stocks, ETFs, Crypto (e.g., BTC-USD, ETH-USD)", None),
+    ("", None),
+    
+    ("FINZIN:", Font(bold=True, color="1F4E78")),
+    ("   - Website: finzin.com", None),
+    ("   - Search for Indian stocks and financial instruments", None),
+    ("   - Good for: Bonds, Mutual Funds, Indian stocks", None),
+    ("", None),
+    
+    ("PYTHON AUTOMATION (Advanced):", Font(bold=True, color="1F4E78")),
+    ("   - Use yfinance library to auto-fetch prices", None),
+    ("   - Run Python script to update all prices at once", None),
+    ("   - Schedule daily updates (see 'Advanced Setup' below)", None),
+    ("", None),
+    
+    ("INTERPRETATION GUIDE:", Font(bold=True, size=12)),
+    ("", None),
+    ("GREEN (Positive Return):", Font(color="70AD47")),
+    ("   - Gain/Loss > 0: You're making money on this position", None),
+    ("   - Return % > 0%: Positive percentage return", None),
+    ("", None),
+    
+    ("RED (Negative Return):", Font(color="C00000")),
+    ("   - Gain/Loss < 0: You're losing money on this position", None),
+    ("   - Return % < 0%: Negative percentage return", None),
+    ("", None),
+    
+    ("PORTFOLIO METRICS:", Font(bold=True, size=12)),
+    ("   - Total Cost Basis: Sum of all capital invested", None),
+    ("   - Total Current Value: Current worth of entire portfolio", None),
+    ("   - Total Gain/Loss: Overall profit/loss", None),
+    ("   - Total Return %: Overall percentage return on investment", None),
+]
+
+for row_idx, (text, font_style) in enumerate(instructions, 1):
+    cell = ws_instructions[f'A{row_idx}']
+    cell.value = text
+    if font_style:
+        cell.font = font_style
+    cell.alignment = Alignment(wrap_text=True, vertical='top')
+    ws_instructions.row_dimensions[row_idx].height = 20
+
+# Save the workbook
+filename = "Portfolio_Tracker.xlsx"
+wb.save(filename)
+print(f"✅ Excel file created successfully: {filename}")
+print("\nNEXT STEPS:")
+print("1. Open the file in Excel")
+print("2. Fill in your holdings in the 'Portfolio' sheet")
+print("3. Update 'Current Price' column with live data from:")
+print("   - Yahoo Finance: finance.yahoo.com")
+print("   - Finzin: finzin.com")
+print("\nFor automatic price updates, use this Python code:")
+print("""
+import yfinance as yf
+import openpyxl
+
+# Open the Excel file
+wb = openpyxl.load_workbook('Portfolio_Tracker.xlsx')
+ws = wb['Portfolio']
+
+# Update prices from row 5 onwards
+for row in range(5, 10):  # Adjust range as needed
+    ticker = ws[f'A{row}'].value
+    if ticker:
+        data = yf.Ticker(ticker)
+        current_price = data.info.get('currentPrice', None)
+        if current_price:
+            ws[f'F{row}'] = current_price
+            ws[f'F{row}'].value = current_price
+
+wb.save('Portfolio_Tracker.xlsx')
+print("✅ Prices updated!")
+""")
